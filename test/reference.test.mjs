@@ -4,6 +4,17 @@ import { once } from "node:events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import {
+  StreamableHTTPClientTransport,
+  StreamableHTTPError,
+} from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+  discoverOAuthProtectedResourceMetadata,
+  extractWWWAuthenticateParams,
+} from "@modelcontextprotocol/sdk/client/auth.js";
+import { OAuthProtectedResourceMetadataSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/sdk/server/auth/router.js";
+import http from "node:http";
 import { createApp } from "../examples/reference-app/server.mjs";
 import { createMcp } from "../examples/reference-app/mcp.mjs";
 import { inspectHtml, audit } from "../scripts/audit.mjs";
@@ -114,7 +125,7 @@ test("API auth errors explain next steps and do not mutate", async (t) => {
     1,
   );
 });
-test("same key creates once; changed payload conflicts; key order is irrelevant", async (t) => {
+test("same key creates once; changed payload is 422; key order is irrelevant", async (t) => {
   const { base } = await fixture(t);
   const first = await post(base);
   assert.equal(first.status, 201);
@@ -129,7 +140,8 @@ test("same key creates once; changed payload conflicts; key order is irrelevant"
     title: "Different",
     body: "Synthetic body",
   });
-  assert.equal(conflict.status, 409);
+  assert.equal(conflict.status, 422);
+  assert.equal((await conflict.json()).code, "idempotency_key_reused");
   assert.equal(
     (await (await fetch(base + "/api/items")).json()).items.length,
     2,
@@ -137,7 +149,9 @@ test("same key creates once; changed payload conflicts; key order is irrelevant"
 });
 test("validation, body limits, methods, Origin and missing resources are explicit", async (t) => {
   const { base } = await fixture(t);
-  assert.equal((await post(base, WRITE, "bad")).status, 422);
+  const badKey = await post(base, WRITE, "bad");
+  assert.equal(badKey.status, 400);
+  assert.equal((await badKey.json()).code, "idempotency_key_required");
   assert.equal(
     (await post(base, WRITE, "valid-key-0000", { title: "  ", body: "x" }))
       .status,
@@ -324,4 +338,273 @@ test("stdio-launched MCP client completes a real public API read", async (t) => 
   const result = await client.callTool({ name: "list_items", arguments: {} });
   assert.equal(result.isError, false);
   assert.equal(result.structuredContent.result.items[0].id, "welcome");
+});
+
+// ---- Remote MCP over Streamable HTTP at /mcp ----
+
+// A real SDK client over StreamableHTTPClientTransport. `responses` records
+// every HTTP response so tests can inspect status codes and challenges.
+async function remoteClient(t, base, { token, headers = {} } = {}) {
+  const responses = [];
+  const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+    requestInit: {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+    },
+    fetch: async (url, init) => {
+      const response = await fetch(url, init);
+      // Record status, headers and body text. The endpoint replies with JSON
+      // (not SSE), so reading a clone to the end is safe here.
+      responses.push({
+        status: response.status,
+        headers: response.headers,
+        text: await response.clone().text(),
+      });
+      return response;
+    },
+  });
+  const client = new Client({ name: "remote-fixture", version: "1" });
+  t.after(() => client.close());
+  await client.connect(transport);
+  return { client, responses };
+}
+const remoteInput = {
+  title: "Remote item",
+  body: "Synthetic remote content",
+  idempotency_key: "remote-fixture-key",
+};
+
+test("remote MCP exposes the same tool definitions as the stdio adapter", async (t) => {
+  const { base } = await fixture(t);
+  const { client: remote } = await remoteClient(t, base);
+  const local = await clientFor(t, base, "");
+  const definitions = async (client) =>
+    JSON.parse(JSON.stringify((await client.listTools()).tools));
+  assert.deepEqual(await definitions(remote), await definitions(local));
+});
+
+test("remote MCP: anonymous list/get work through a real Streamable HTTP client", async (t) => {
+  const { base, events } = await fixture(t);
+  const { client } = await remoteClient(t, base);
+  const listed = await client.callTool({ name: "list_items", arguments: {} });
+  assert.equal(listed.isError, false);
+  assert.equal(listed.structuredContent.result.items[0].id, "welcome");
+  const read = await client.callTool({
+    name: "get_item",
+    arguments: { id: "welcome" },
+  });
+  assert.deepEqual(
+    read.structuredContent.result,
+    await (await fetch(`${base}/api/items/welcome`)).json(),
+  );
+  const missing = await client.callTool({
+    name: "get_item",
+    arguments: { id: "missing" },
+  });
+  assert.equal(missing.isError, true);
+  assert.equal(missing.structuredContent.problem.status, 404);
+  assert.ok(missing.structuredContent.problem.next_steps[0].description);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(
+    events.some((e) => e.route_template === "/mcp" && e.status === 200),
+  );
+});
+
+test("remote MCP: create without a token gets 401 + RFC 9728 discovery and does not mutate", async (t) => {
+  const { base } = await fixture(t);
+  const { client, responses } = await remoteClient(t, base);
+  await assert.rejects(
+    client.callTool({ name: "create_item", arguments: remoteInput }),
+    (error) => error instanceof StreamableHTTPError && error.code === 401,
+  );
+  const challenge = responses.at(-1);
+  assert.equal(challenge.status, 401);
+  const header = challenge.headers.get("www-authenticate");
+  assert.match(header, /^Bearer /);
+  assert.doesNotMatch(
+    header,
+    /error=/,
+    "no error code when no credential was sent",
+  );
+  const { resourceMetadataUrl, scope } =
+    extractWWWAuthenticateParams(challenge);
+  assert.equal(scope, "items:write");
+  assert.equal(
+    resourceMetadataUrl.href,
+    getOAuthProtectedResourceMetadataUrl(new URL(`${base}/mcp`)),
+  );
+  const problem = JSON.parse(challenge.text);
+  assert.equal(problem.code, "authentication_required");
+  assert.deepEqual(problem.required_scopes, ["items:write"]);
+
+  // The SDK's own client-side discovery accepts the document and binds it to /mcp.
+  const metadata = await discoverOAuthProtectedResourceMetadata(`${base}/mcp`, {
+    resourceMetadataUrl,
+  });
+  OAuthProtectedResourceMetadataSchema.parse(metadata);
+  assert.equal(metadata.resource, `${base}/mcp`);
+  assert.ok(metadata.authorization_servers.length >= 1);
+  assert.deepEqual(metadata.scopes_supported, ["items:write"]);
+  assert.deepEqual(metadata.bearer_methods_supported, ["header"]);
+  // Root well-known URL is the MCP spec's client fallback; same document.
+  assert.deepEqual(
+    await (await fetch(`${base}/.well-known/oauth-protected-resource`)).json(),
+    metadata,
+  );
+  assert.equal(
+    (await (await fetch(`${base}/api/items`)).json()).items.length,
+    1,
+  );
+});
+
+test("remote MCP: invalid token is 401 invalid_token; read token is 403 insufficient_scope", async (t) => {
+  const { base } = await fixture(t);
+  await assert.rejects(
+    remoteClient(t, base, { token: "not-a-demo-token" }),
+    (error) => error instanceof StreamableHTTPError && error.code === 401,
+  );
+  const raw = await fetch(`${base}/mcp`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer not-a-demo-token",
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  assert.equal(raw.status, 401);
+  assert.equal(extractWWWAuthenticateParams(raw).error, "invalid_token");
+  assert.ok(extractWWWAuthenticateParams(raw).resourceMetadataUrl);
+
+  const { client, responses } = await remoteClient(t, base, { token: READ });
+  const listed = await client.callTool({ name: "list_items", arguments: {} });
+  assert.equal(listed.isError, false);
+  await assert.rejects(
+    client.callTool({ name: "create_item", arguments: remoteInput }),
+    (error) => error instanceof StreamableHTTPError && error.code === 403,
+  );
+  const stepUp = extractWWWAuthenticateParams(responses.at(-1));
+  assert.equal(stepUp.error, "insufficient_scope");
+  assert.equal(stepUp.scope, "items:write");
+  assert.equal(
+    stepUp.resourceMetadataUrl.href,
+    `${base}/.well-known/oauth-protected-resource/mcp`,
+  );
+  assert.equal(
+    (await (await fetch(`${base}/api/items`)).json()).items.length,
+    1,
+  );
+});
+
+test("remote MCP: write token creates once; replay is idempotent; reuse/validation failures are tool results", async (t) => {
+  const { base } = await fixture(t);
+  const { client } = await remoteClient(t, base, { token: WRITE });
+  const created = await client.callTool({
+    name: "create_item",
+    arguments: remoteInput,
+  });
+  assert.equal(created.isError, false);
+  const item = created.structuredContent.result;
+  assert.deepEqual(
+    await (await fetch(`${base}/api/items/${item.id}`)).json(),
+    item,
+  );
+  const replay = await client.callTool({
+    name: "create_item",
+    arguments: remoteInput,
+  });
+  assert.deepEqual(replay.structuredContent.result, item);
+  const conflict = await client.callTool({
+    name: "create_item",
+    arguments: { ...remoteInput, title: "Different" },
+  });
+  assert.equal(conflict.isError, true);
+  assert.equal(conflict.structuredContent.problem.status, 422);
+  assert.equal(
+    conflict.structuredContent.problem.code,
+    "idempotency_key_reused",
+  );
+  const invalid = await client.callTool({
+    name: "create_item",
+    arguments: {
+      ...remoteInput,
+      title: "   ",
+      idempotency_key: "remote-blank-key",
+    },
+  });
+  assert.equal(invalid.isError, true);
+  assert.equal(invalid.structuredContent.problem.status, 422);
+  // The same key through the HTTP API replays the MCP-created item: one effect.
+  const viaApi = await post(base, WRITE, remoteInput.idempotency_key, {
+    title: remoteInput.title,
+    body: remoteInput.body,
+  });
+  assert.equal(viaApi.status, 200);
+  assert.deepEqual(await viaApi.json(), item);
+  assert.equal(
+    (await (await fetch(`${base}/api/items`)).json()).items.length,
+    2,
+  );
+});
+
+test("remote MCP rejects a foreign Origin or Host, other methods and oversized bodies", async (t) => {
+  const { base } = await fixture(t);
+  await assert.rejects(
+    remoteClient(t, base, { headers: { Origin: "https://example.com" } }),
+    (error) => error instanceof StreamableHTTPError && error.code === 403,
+  );
+  const ok = await remoteClient(t, base, { headers: { Origin: base } });
+  assert.equal(
+    (await ok.client.callTool({ name: "list_items", arguments: {} })).isError,
+    false,
+  );
+  const { port } = new URL(base);
+  const status = await new Promise((resolve, reject) => {
+    http
+      .request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/mcp",
+          method: "POST",
+          headers: {
+            Host: "rebound.example.com",
+            "Content-Type": "application/json",
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      )
+      .on("error", reject)
+      .end("{}");
+  });
+  assert.equal(status, 403);
+  const get = await fetch(`${base}/mcp`, {
+    headers: { Accept: "text/event-stream" },
+  });
+  assert.equal(get.status, 405);
+  assert.equal(get.headers.get("allow"), "POST");
+  const huge = await fetch(`${base}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ padding: "x".repeat(20000) }),
+  });
+  assert.equal(huge.status, 413);
+  const garbage = await fetch(`${base}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: "{",
+  });
+  assert.equal(garbage.status, 400);
+  assert.equal((await garbage.json()).error.code, -32700);
 });
