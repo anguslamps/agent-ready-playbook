@@ -3,7 +3,7 @@
   "info": {
     "title": "Reference Notebook",
     "version": "0.1.0",
-    "description": "Local-only educational demo. Public data; in-memory state resets on restart."
+    "description": "Local-only educational demo. Public data; in-memory state resets on restart. The same server also exposes a remote MCP endpoint at /mcp (Streamable HTTP, not described here) whose OAuth 2.0 Protected Resource Metadata (RFC 9728) is at /.well-known/oauth-protected-resource/mcp."
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
       "post": {
         "operationId": "createItem",
         "summary": "Create a public item; requires items:write",
-        "description": "Demo bearer token, not OAuth. Idempotency receipts persist only until restart and are bounded. Replay returns 200; first create 201. 100 item capacity.",
+        "description": "Demo bearer token, not OAuth. Idempotency receipts persist only until restart and are bounded. Replay with the same key and content returns 200; first create 201. Status codes follow draft-ietf-httpapi-idempotency-key-header-09: missing or malformed key 400, key reused with different content 422. The draft's 409 for a request still in flight does not occur in this synchronous demo; 409 here means demo_capacity. 100 item capacity.",
         "security": [
           {
             "demoBearer": []
@@ -54,7 +54,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{8,100}$"
-            }
+            },
+            "description": "Stable per-operation key (8–100 of A-Z a-z 0-9 _ -). Reuse only for the same content."
           }
         ],
         "requestBody": {
@@ -105,7 +106,7 @@
             }
           },
           "400": {
-            "description": "Actionable problem details. See code and next_steps.",
+            "description": "invalid_json or idempotency_key_required. Actionable problem details; see code and next_steps.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -135,7 +136,7 @@
             }
           },
           "409": {
-            "description": "Actionable problem details. See code and next_steps.",
+            "description": "demo_capacity: the bounded in-memory demo is full. Actionable problem details.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -165,7 +166,7 @@
             }
           },
           "422": {
-            "description": "Actionable problem details. See code and next_steps.",
+            "description": "invalid_input or idempotency_key_reused (same key, different content). Actionable problem details.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -309,7 +310,7 @@
       "demoBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Set DEMO_WRITE_TOKEN to enable creation. DEMO_READ_TOKEN deliberately has no items:write scope. Local teaching example, not production authentication."
+        "description": "Set DEMO_WRITE_TOKEN to enable creation (scope items:write). DEMO_READ_TOKEN deliberately has no items:write scope. Local teaching example, not production authentication; a production API accepts short-lived, audience-bound OAuth access tokens from a real authorization server."
       }
     }
   }
