@@ -20,6 +20,10 @@ Keep `declared_agent` and `verification` as distinct fields. “Unknown” is a 
 
 For verified operator attribution, use a supported verification scheme or trusted edge classification. Respect its trust boundary: strip client-supplied copies of internal verification headers. Verification should not bypass tenant, billing or data-access permissions.
 
+Web Bot Auth is the main emerging scheme. An operator signs requests with HTTP Message Signatures ([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html)) and publishes its public keys in a directory named by a `Signature-Agent` header. The IETF `webbotauth` working group adopted the protocol as draft-ietf-webbotauth-httpsig-protocol (draft-01, October 2026); the key-directory and registry documents are still individual drafts. It is not an RFC. A valid signature tells you which operator's key signed the request. It does not tell you which end user is behind it or what they may access.
+
+Browser agents complicate attribution. An agent driving a real browser, especially the user's own, usually sends that browser's ordinary `User-Agent` and may look like a person in logs. Record such traffic as unknown unless a verification scheme or an authenticated client says otherwise.
+
 ## A minimal event contract
 
 ```json
@@ -41,15 +45,15 @@ For verified operator attribution, use a supported verification scheme or truste
 
 These field names are an example, not a standardized agent analytics schema. Use your existing telemetry stack and map to its conventions. The reference app deliberately emits a smaller event and reports verification as unknown; it does not pretend to verify bots.
 
-Choose bounded, sanitized values. Use route templates rather than raw URLs/query strings. Do not use arbitrary user-agent values as metric labels: that creates high cardinality and can contain attacker-controlled text. If retaining user-agent strings in logs, bound/sanitize them and set a short retention policy. Prefer an allowlisted family in metrics.
+Choose bounded, sanitized values. Use route templates rather than raw URLs/query strings; OpenTelemetry's stable HTTP conventions require `http.route` to be low-cardinality, with placeholders for dynamic segments. Do not use arbitrary user-agent values as metric labels: that creates high cardinality and can contain attacker-controlled text. OpenTelemetry lists `user_agent.original` as a recommended *span* attribute; that does not make it a safe metric dimension. If retaining user-agent strings in logs, bound/sanitize them and set a short retention policy. Prefer an allowlisted family in metrics.
 
-Use a request ID and existing trace context across the gateway, API, job and tool adapter. Avoid IDs that embed emails, tokens or customer content. When needed, pseudonymous account/client identifiers should be purpose-bound; hashing does not automatically make personal data anonymous.
+Use a request ID and existing trace context across the gateway, API, job and tool adapter. MCP revision 2026-07-28 documents carrying W3C trace context (`traceparent`, `tracestate`, `baggage`) in request `_meta`, so a trace can cross the adapter. OpenTelemetry's MCP conventions (`mcp.method.name`, `gen_ai.tool.name`, span names like `tools/call create_item`) are still marked Development; use them, but expect renames. Avoid IDs that embed emails, tokens or customer content. When needed, pseudonymous account/client identifiers should be purpose-bound; hashing does not automatically make personal data anonymous.
 
 ## Metrics worth having
 
 - Successful and failed operations by capability and surface.
 - 401/403 by safe machine error code, including edge denials where available.
-- 429 frequency and time until a successful retry.
+- 429 frequency, time until a successful retry, and clients that ignore `Retry-After`.
 - API/MCP latency and async time-to-completion.
 - Idempotency replays, conflicts and duplicate-effect incidents.
 - Unknown versus self-declared versus verified operator proportions.
@@ -71,6 +75,9 @@ The checker cannot verify observability from public endpoints. This requires sou
 
 ## Sources
 
-- [OpenTelemetry HTTP conventions](https://opentelemetry.io/docs/specs/semconv/http/http-spans/): map existing telemetry consistently.
-- [Cloudflare verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/) and [Web Bot Auth](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/): examples of operator verification, not user permissions.
+- [OpenTelemetry HTTP span conventions](https://opentelemetry.io/docs/specs/semconv/http/http-spans/) (stable): map existing telemetry consistently.
+- [OpenTelemetry MCP conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md) (Development status; moved to the separate GenAI conventions repository).
+- [MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog): trace context in `_meta`.
+- [IETF webbotauth documents](https://datatracker.ietf.org/wg/webbotauth/documents/) and [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html): the protocol, work in progress.
+- [Cloudflare verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/) and [Cloudflare's Web Bot Auth guide](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/): one vendor's implementation of operator verification, not user permissions. At review it cited the earlier individual drafts, not the working-group draft.
 - [Vercel runtime logs](https://vercel.com/docs/logs/runtime): an example of platform observability; coverage and retention depend on the deployment/plan.

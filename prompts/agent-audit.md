@@ -12,7 +12,7 @@ Identify frameworks, deployment topology, public and authenticated origins, API 
 
 ## 2. Read the guidance
 
-Read `docs/01-html.md` through `docs/05-observability.md`, `docs/adoption.md`, and `docs/checker.md`. Fetch referenced protocol documentation if exact current compatibility matters. Pin the version you test.
+Read `docs/01-html.md` through `docs/05-observability.md`, `docs/adoption.md`, `docs/checker.md`, and the status table in `docs/research.md`. Fetch referenced protocol documentation if exact current compatibility matters. Pin the version you test. Treat IETF drafts and proposals as optional unless the owner has adopted them.
 
 ## 3. Inventory the actual product
 
@@ -22,7 +22,7 @@ Distinguish public pages, the signed-in product, API origin, and MCP transport. 
 
 ## 4. Collect evidence safely
 
-Use plain HTTP to inspect representative HTML and discovery responses. Record URL/route, status, content type, relevant non-sensitive content and date. Remove script/style/template content before judging HTML. Check actual useful content, links and forms—not just HTML length. Include a detail/list route and loading/error/not-found states. A browser with JavaScript disabled is a separate manual verification.
+Use plain HTTP to inspect representative HTML and discovery responses. Record URL/route, status, content type, caching validators, relevant non-sensitive content and date. Remove script/style/template content before judging HTML. Check actual useful content, links and forms—not just HTML length. Include a detail/list route and loading/error/not-found states. A browser with JavaScript disabled is a separate manual verification. So is the accessibility tree of the main controls on one journey: roles, names and states.
 
 Run automated checks on authorized targets only. Obey crawl directives; use isolated test accounts for protected flows. Do not send write requests to production just to test errors. Confirm API/MCP behavior with real clients in local/staging fixtures, not endpoint existence alone.
 
@@ -34,6 +34,6 @@ Prioritize: blocked core reads → missing core operations → auth/retry/error 
 
 ## 6. Verify and report
 
-Use `templates/audit-report.md`. Report each claim as verified, gap, unknown or not applicable. Include named failures: unauthenticated, insufficient scope, wrong tenant/owner, invalid input, stale version, duplicate request, rate limit, partial/async failure and downstream outage. Test API/MCP parity and retry behavior where relevant. Check sanitized telemetry and edge rejection paths.
+Use `templates/audit-report.md`. Report each claim as verified, gap, unknown or not applicable. Include named failures: unauthenticated, insufficient scope, wrong tenant/owner, invalid input, stale version, duplicate request, rate limit, expired cursor, partial/async failure and downstream outage. Check that `401` carries `WWW-Authenticate`, `429` carries `Retry-After`, and MCP input-validation failures return `isError` tool results. Test API/MCP parity, pagination to the last page and retry behavior where relevant. Record the MCP protocol revision and SDK version you tested. Check sanitized telemetry and edge rejection paths.
 
 Include commands actually run and exact outcomes, not proposed commands presented as tests. Redact secrets and personal data. Separate implemented changes from future tasks. Open the requested PR with research links, capability matrix, evidence, limitations and prioritized next steps. Do not claim deployed status without inspecting the deployed release.
