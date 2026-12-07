@@ -1,0 +1,8 @@
+# EXAMPLE ONLY: inspect and preserve your current policy before adapting.
+# Agent guide: https://example.com/agents
+User-agent: *
+Allow: /
+Disallow: /account/
+Disallow: /admin/
+Disallow: /api/private/
+Sitemap: https://example.com/sitemap.xml

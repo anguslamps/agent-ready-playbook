@@ -1,0 +1,17 @@
+{
+  "type": "https://example.com/problems/insufficient-scope",
+  "title": "Write permission required",
+  "status": 403,
+  "detail": "This client cannot create items.",
+  "instance": "urn:request:req_example",
+  "code": "insufficient_scope",
+  "retryable": false,
+  "required_scopes": ["items:write"],
+  "next_steps": [
+    {
+      "action": "reauthorize",
+      "description": "Ask the resource owner to grant items:write.",
+      "url": "https://example.com/docs/auth"
+    }
+  ]
+}

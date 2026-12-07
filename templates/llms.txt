@@ -1,0 +1,12 @@
+# Example Product
+
+> Replace this example with a concise description of your actual product and public access boundaries.
+
+## Start here
+- [Agent guide](https://example.com/agents): Actual API/MCP setup, authorization, errors, limits and collection policy.
+- [Public documentation](https://example.com/docs): Public product information.
+
+## Interfaces
+- [API schema](https://example.com/openapi.json): Replace with the actual schema location.
+
+Only list interfaces that exist. llms.txt is a proposal, not authentication or crawler policy.

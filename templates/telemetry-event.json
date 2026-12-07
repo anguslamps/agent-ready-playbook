@@ -1,0 +1,14 @@
+{
+  "event": "operation.completed",
+  "request_id": "req_example",
+  "route_template": "/api/items/:id",
+  "method": "GET",
+  "status": 200,
+  "duration_ms": 18,
+  "surface": "api",
+  "capability": "items.get",
+  "client_kind": "declared_agent",
+  "declared_agent": "ExampleAgent",
+  "verification": "unverified",
+  "error_code": null
+}
