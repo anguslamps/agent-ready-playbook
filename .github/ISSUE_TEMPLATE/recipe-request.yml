@@ -1,0 +1,51 @@
+name: Recipe request
+description: Ask for (or offer) a stack-specific recipe, such as a framework, API gateway or MCP server setup.
+title: "[recipe] "
+labels: [recipe]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Recipes show how to implement one layer on a specific stack. Good ones come with a reproducible fixture; unexecuted example code must be labelled as such.
+  - type: input
+    id: stack
+    attributes:
+      label: Stack and versions
+      placeholder: e.g. Framework X 5.2 on Node.js 22
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      multiple: true
+      options:
+        - Read (HTML)
+        - Act (API + MCP)
+        - Recover (errors)
+        - Discover
+        - Observe
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's hard on this stack
+      description: What the general guide doesn't cover, and what you've tried.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Relevant official docs
+      description: Links to the stack's own documentation for the features involved.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Can you contribute it?
+      options:
+        - Yes, with a runnable fixture
+        - Yes, as clearly labelled unexecuted example code
+        - No, requesting only
+    validations:
+      required: true

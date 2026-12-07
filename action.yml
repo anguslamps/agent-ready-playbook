@@ -1,0 +1,139 @@
+name: Agent-Ready Audit
+description: >-
+  Run the agent-ready-playbook read-only HTTP checker against a URL you control
+  and write the findings to the job summary. Heuristic evidence, not a
+  readiness certificate.
+author: agent-ready-playbook contributors
+branding:
+  icon: check-square
+  color: gray-dark
+
+inputs:
+  url:
+    description: Absolute http(s) URL to check. Only scan origins you own or are authorized to test.
+    required: true
+  strict:
+    description: "'true' exits 1 when any finding is a gap (the checker's --strict). Not an end-to-end readiness gate."
+    required: false
+    default: "false"
+  openapi:
+    description: Same-origin path of the OpenAPI document (checker --openapi). Empty uses the checker default, /openapi.json.
+    required: false
+    default: ""
+  agents:
+    description: Same-origin path of the agent guide (checker --agents). Empty uses the checker default, /agents.
+    required: false
+    default: ""
+  fail-on-error:
+    description: "'true' fails the step on exit 1 (strict gaps) or 2 (usage/network error). 'false' always succeeds; read the outputs instead."
+    required: false
+    default: "true"
+  setup-node:
+    description: "'true' installs Node.js with actions/setup-node. Set 'false' if the job already provides Node.js 22+."
+    required: false
+    default: "true"
+  node-version:
+    description: Node.js version used when setup-node is 'true'. The checker needs 22 or newer.
+    required: false
+    default: "22"
+
+outputs:
+  exit-code:
+    description: "Checker exit code: 0 ran, 1 strict gaps, 2 usage/network error."
+    value: ${{ steps.audit.outputs.exit-code }}
+  result:
+    description: "'ok', 'gaps' (strict mode found gaps) or 'error'."
+    value: ${{ steps.audit.outputs.result }}
+  observed:
+    description: Number of findings with status observed.
+    value: ${{ steps.audit.outputs.observed }}
+  gaps:
+    description: Number of findings with status gap.
+    value: ${{ steps.audit.outputs.gaps }}
+  review:
+    description: Number of findings with status review.
+    value: ${{ steps.audit.outputs.review }}
+  report-path:
+    description: Path of the JSON report on the runner (empty if no valid report was produced).
+    value: ${{ steps.audit.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      if: inputs.setup-node == 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install checker dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
+
+    - name: Run checker
+      id: audit
+      shell: bash
+      env:
+        AUDIT_URL: ${{ inputs.url }}
+        AUDIT_STRICT: ${{ inputs.strict }}
+        AUDIT_OPENAPI: ${{ inputs.openapi }}
+        AUDIT_AGENTS: ${{ inputs.agents }}
+        AUDIT_FAIL: ${{ inputs.fail-on-error }}
+      run: |
+        set -u
+        report="$RUNNER_TEMP/agent-ready-audit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$RANDOM.json"
+        errlog="$report.stderr"
+        args=("$AUDIT_URL" --json)
+        [ "$AUDIT_STRICT" = "true" ] && args+=(--strict)
+        [ -n "$AUDIT_OPENAPI" ] && args+=(--openapi "$AUDIT_OPENAPI")
+        [ -n "$AUDIT_AGENTS" ] && args+=(--agents "$AUDIT_AGENTS")
+
+        set +e
+        node "$GITHUB_ACTION_PATH/scripts/audit.mjs" "${args[@]}" > "$report" 2> "$errlog"
+        code=$?
+        set -e
+
+        REPORT="$report" ERRLOG="$errlog" CODE="$code" node --input-type=module -e '
+          import { readFileSync, appendFileSync } from "node:fs";
+          const { REPORT, ERRLOG, CODE, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
+          const cell = (v) => String(v ?? "").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+          let report = null;
+          try { report = JSON.parse(readFileSync(REPORT, "utf8")); } catch {}
+          const findings = Array.isArray(report?.findings) ? report.findings : [];
+          const count = (s) => findings.filter((f) => f.status === s).length;
+          const code = Number(CODE);
+          const result = code === 0 ? "ok" : code === 1 ? "gaps" : "error";
+          appendFileSync(GITHUB_OUTPUT, [
+            `exit-code=${code}`, `result=${result}`,
+            `observed=${count("observed")}`, `gaps=${count("gap")}`, `review=${count("review")}`,
+            `report-path=${report ? REPORT : ""}`, "",
+          ].join("\n"));
+          const lines = ["## Agent-ready audit", ""];
+          if (report) {
+            lines.push(`Target: \`${cell(report.target)}\` · exit ${code} (${result}) · ` +
+              `${count("observed")} observed, ${count("gap")} gap, ${count("review")} review`, "",
+              "| Status | Check | Summary |", "|---|---|---|",
+              ...findings.map((f) => `| ${cell(f.status)} | \`${cell(f.id)}\` | ${cell(f.summary)} |`), "",
+              "| Request | HTTP | Content type | Error |", "|---|---|---|---|",
+              ...(report.requests ?? []).map((r) =>
+                `| \`${cell(r.url)}\` | ${cell(r.status ?? "")} | ${cell(r.content_type ?? "")} | ${cell(r.error ?? "")} |`), "");
+          } else {
+            let err = "";
+            try { err = readFileSync(ERRLOG, "utf8").trim(); } catch {}
+            lines.push(`The checker exited ${code} without a JSON report.`, "", "```", err.slice(0, 2000), "```", "");
+          }
+          lines.push("Findings are heuristic evidence (observed / gap / review), not a readiness certificate. " +
+            "See https://github.com/anguslamps/agent-ready-playbook/blob/main/docs/checker.md", "");
+          appendFileSync(GITHUB_STEP_SUMMARY, lines.join("\n"));
+        '
+
+        if [ -s "$errlog" ]; then cat "$errlog" >&2; fi
+        if [ "$code" -ne 0 ]; then
+          msg="Agent-ready audit exited $code (1 = strict gaps, 2 = usage/network error)."
+          if [ "$AUDIT_FAIL" = "true" ]; then
+            echo "::error title=Agent-ready audit::$msg"
+            exit "$code"
+          fi
+          echo "::warning title=Agent-ready audit::$msg"
+        fi

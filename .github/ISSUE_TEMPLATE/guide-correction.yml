@@ -1,0 +1,55 @@
+name: Guide correction
+description: Something in a guide, template or the checklist is wrong, outdated or unsupported by its source.
+title: "[guide] "
+labels: [docs, correction]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping keep the playbook accurate. Corrections need a primary source (specification, official docs or a release note) so we can verify them.
+        Do not include private product findings, customer data or secrets. Use `example.com`.
+  - type: input
+    id: location
+    attributes:
+      label: Where
+      description: File and section, or a link to the line.
+      placeholder: docs/04-discovery.md, "robots.txt" section
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      options:
+        - Read (HTML)
+        - Act (API + MCP)
+        - Recover (errors)
+        - Discover
+        - Observe
+        - Cross-cutting / adoption
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What it says now
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: What it should say
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Primary sources
+      description: Links, with the version or date you checked. Say whether it is a specification requirement, a recommendation, an optional proposal or a test result you observed.
+    validations:
+      required: true
+  - type: textarea
+    id: unknown
+    attributes:
+      label: What you couldn't confirm
+      description: Optional. Unknown is a valid answer.
