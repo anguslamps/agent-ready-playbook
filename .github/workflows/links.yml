@@ -1,0 +1,30 @@
+name: External links
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lychee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Local links are already enforced on every push by `npm run check`.
+      # This job only watches external sources for rot, so it runs weekly
+      # rather than gating PRs on third-party uptime.
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --no-progress
+            --max-concurrency 4
+            --max-retries 3
+            --accept 200..=299,403,429
+            --exclude-loopback
+            --exclude '^https?://([a-z0-9-]+\.)*example(\.(com|org|net))?([:/?#]|$)'
+            --exclude-path node_modules
+            './**/*.md'

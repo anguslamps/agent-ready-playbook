@@ -1,0 +1,56 @@
+name: Checker bug
+description: The checker (npm run audit) or the GitHub Action reports something wrong, crashes or breaks its documented limits.
+title: "[checker] "
+labels: [bug, checker]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read [docs/checker.md](https://github.com/anguslamps/agent-ready-playbook/blob/main/docs/checker.md) first; some results (for example `review` for an absent optional file) are intended.
+        **Do not report against a site you don't control, and do not paste real target URLs or private responses.** Reproduce with a local fixture instead.
+        For a security problem in the checker or action, use private reporting (see SECURITY.md), not this form.
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse HEAD`, or the action ref you used.
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version and OS
+      placeholder: Node.js 22.x on Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Reproducible fixture
+      description: |
+        The smallest local server or static files that reproduce the problem on 127.0.0.1, such as a short Node.js script or the files to serve with `python3 -m http.server`. Include the relevant responses (status, Content-Type, body) for `/robots.txt` and the target page.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: npm run audit -- http://127.0.0.1:8080/ --json --strict
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: Finding ids/statuses and exit code you expected, and why (link the doc or spec).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: The JSON report (trim page-specific details) and the exit code.
+      render: json
+    validations:
+      required: true

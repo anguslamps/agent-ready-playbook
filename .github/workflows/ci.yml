@@ -4,6 +4,9 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,3 +22,100 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run check
+
+  # Exercises action.yml exactly as a consumer would (`uses: ./`), against
+  # servers this job starts on 127.0.0.1. No external network targets.
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      - name: Start local fixtures
+        run: |
+          PORT=3000 nohup npm run demo > "$RUNNER_TEMP/demo.log" 2>&1 &
+          # A bare static site with no robots.txt: the checker reports a gap.
+          mkdir -p "$RUNNER_TEMP/bare"
+          printf '<!doctype html><title>Bare</title><h1>Bare fixture</h1><p>Plain text page.</p>\n' > "$RUNNER_TEMP/bare/index.html"
+          nohup python3 -m http.server 3001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/bare" > "$RUNNER_TEMP/bare.log" 2>&1 &
+          for port in 3000 3001; do
+            for _ in $(seq 1 30); do
+              curl -fsS -o /dev/null "http://127.0.0.1:$port/" && break
+              sleep 1
+            done
+            curl -fsS -o /dev/null "http://127.0.0.1:$port/" || { cat "$RUNNER_TEMP"/*.log; exit 1; }
+          done
+
+      - name: "Case 1: reference app, strict, explicit paths"
+        id: ok
+        uses: ./
+        with:
+          url: http://127.0.0.1:3000/
+          strict: "true"
+          openapi: /openapi.json
+          agents: /agents
+          setup-node: "false"
+
+      - name: "Case 2: missing robots.txt, strict, fail-on-error false"
+        id: gaps
+        uses: ./
+        with:
+          url: http://127.0.0.1:3001/
+          strict: "true"
+          fail-on-error: "false"
+          setup-node: "false"
+
+      - name: "Case 3: same gap with fail-on-error true must fail the step"
+        id: gaps_fail
+        continue-on-error: true
+        uses: ./
+        with:
+          url: http://127.0.0.1:3001/
+          strict: "true"
+          setup-node: "false"
+
+      - name: "Case 4: nothing listening, exit 2"
+        id: neterr
+        uses: ./
+        with:
+          url: http://127.0.0.1:9/
+          fail-on-error: "false"
+          setup-node: "false"
+
+      - name: Assert outputs
+        env:
+          OK_CODE: ${{ steps.ok.outputs.exit-code }}
+          OK_RESULT: ${{ steps.ok.outputs.result }}
+          OK_GAPS: ${{ steps.ok.outputs.gaps }}
+          OK_OBSERVED: ${{ steps.ok.outputs.observed }}
+          OK_REPORT: ${{ steps.ok.outputs.report-path }}
+          GAP_CODE: ${{ steps.gaps.outputs.exit-code }}
+          GAP_RESULT: ${{ steps.gaps.outputs.result }}
+          GAP_GAPS: ${{ steps.gaps.outputs.gaps }}
+          FAIL_OUTCOME: ${{ steps.gaps_fail.outcome }}
+          FAIL_CODE: ${{ steps.gaps_fail.outputs.exit-code }}
+          NET_CODE: ${{ steps.neterr.outputs.exit-code }}
+          NET_RESULT: ${{ steps.neterr.outputs.result }}
+        run: |
+          fail=0
+          check() { if [ "$2" != "$3" ]; then echo "::error::$1: expected '$3', got '$2'"; fail=1; else echo "ok  $1 = $2"; fi; }
+          check "reference exit-code" "$OK_CODE" 0
+          check "reference result" "$OK_RESULT" ok
+          check "reference gaps" "$OK_GAPS" 0
+          [ "${OK_OBSERVED:-0}" -ge 1 ] || { echo "::error::reference app produced no observed findings"; fail=1; }
+          if ! { [ -s "$OK_REPORT" ] && jq -e '.format_version == "1" and (.findings | length) > 0' "$OK_REPORT" > /dev/null; }; then
+            echo "::error::report-path is missing or not a valid report"; fail=1
+          fi
+          check "bare exit-code" "$GAP_CODE" 1
+          check "bare result" "$GAP_RESULT" gaps
+          [ "${GAP_GAPS:-0}" -ge 1 ] || { echo "::error::bare site reported no gaps"; fail=1; }
+          check "fail-on-error outcome" "$FAIL_OUTCOME" failure
+          check "fail-on-error exit-code" "$FAIL_CODE" 1
+          check "network exit-code" "$NET_CODE" 2
+          check "network result" "$NET_RESULT" error
+          exit $fail
