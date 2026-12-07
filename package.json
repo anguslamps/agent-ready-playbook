@@ -4,6 +4,9 @@
   "private": true,
   "description": "A practical, evidence-based guide to websites and products agents can read and use.",
   "type": "module",
+  "bin": {
+    "agent-ready-audit": "scripts/audit.mjs"
+  },
   "engines": {
     "node": ">=22"
   },
