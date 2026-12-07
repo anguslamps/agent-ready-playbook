@@ -27,11 +27,13 @@ For each: priority, capability, exact components/files, proposed change, depende
 
 ## Verification
 
-- Useful content outside scripts on list and detail pages.
+- Useful content outside scripts on list and detail pages; main controls have correct accessibility-tree roles and names.
 - API and real MCP client complete equivalent core journeys.
-- Missing auth, scope, wrong owner, invalid input, duplicates, stale state, rate limits and outages tested where applicable.
+- Missing auth, scope, wrong owner, invalid input, duplicates, stale state, rate limits, expired cursors and outages tested where applicable.
+- `401` carries `WWW-Authenticate`; `429` carries `Retry-After`; MCP input-validation failures are `isError` tool results.
+- MCP protocol revision and SDK version tested:
 - No unintended mutation; repeat key does not repeat effect.
-- Discovery files are correct types, policy preserved, links resolve.
+- Discovery files are correct types, policy preserved, links resolve; `/robots.txt` does not return `5xx`.
 - Events are correlated, minimized and sanitized; edge coverage explicit.
 
 ## Open decisions

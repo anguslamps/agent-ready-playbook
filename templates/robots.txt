@@ -1,6 +1,9 @@
 # EXAMPLE ONLY: inspect and preserve your current policy before adapting.
 # Agent guide: https://example.com/agents
 User-agent: *
+# Optional usage preference (Content Signals): a preference, not enforcement.
+# Decide deliberately before uncommenting.
+# Content-Signal: search=yes, ai-train=no
 Allow: /
 Disallow: /account/
 Disallow: /admin/

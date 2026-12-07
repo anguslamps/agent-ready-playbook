@@ -28,7 +28,7 @@ Do read-only products need MCP? A static page may already meet the read requirem
 
 ## Phase 3 — publish the contract
 
-Add crawler directives, sitemap, public agent onboarding, schema and MCP connection instructions. Do not advertise interfaces before deployment. State supported versions, limits, authorization, error recovery, human continuations and support channels. Verify public links from the canonical domain and from docs.
+Add crawler directives, sitemap, public agent onboarding, schema and MCP connection instructions. If remote access uses OAuth, publish protected-resource metadata (RFC 9728); see the delegated auth guide. Do not advertise interfaces before deployment. State supported versions (including the MCP protocol revision), limits, pagination, idempotency rules, authorization, error recovery, human continuations and support channels. Verify public links from the canonical domain and from docs.
 
 ## Phase 4 — instrument and operate
 
@@ -37,9 +37,9 @@ Count server/edge requests, tool calls and business outcomes. Separate self-decl
 ## Definition of done
 
 - Every in-scope capability has a matrix row and explicit status; exclusions have reasons.
-- Representative public reads return useful HTML before JavaScript.
+- Representative public reads return useful HTML before JavaScript, and the main controls on one journey have correct roles and names in the accessibility tree.
 - An authorized test client completes core operations via both API and MCP, with equivalent business results.
-- Authentication/authorization and failure recovery are tested, including duplicate writes.
+- Authentication/authorization and failure recovery are tested, including duplicate writes, rate limits and pagination to the last page.
 - Discovery links resolve and accurately describe shipped behavior.
 - Events join requests to outcomes without storing credentials or customer content.
 - Remaining unknowns, operational risks, owners and next tasks are explicit.
