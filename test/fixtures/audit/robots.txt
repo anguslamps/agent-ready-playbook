@@ -1,0 +1,13 @@
+# Synthetic policy for checker tests.
+User-agent: *
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+User-agent: GPTBot
+User-agent: CCBot
+Disallow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+Sitemap: /sitemap.xml
