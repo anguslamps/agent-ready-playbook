@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent guide</title>
+</head>
+<body>
+<header><a href="/">Example Widgets docs</a></header>
+<main>
+<h1>Agent guide</h1>
+<p>Static, read-only public documentation. No authentication and no write operations.</p>
+<p>Guide pages negotiate <code>text/markdown</code> via <code>Accept</code>; every guide also has a <code>.md</code> URL. Index: <a href="/llms.txt">llms.txt</a>. Schema: <a href="/openapi.json">OpenAPI 3.1</a> for the static JSON list at <a href="/api/guides.json">/api/guides.json</a>.</p>
+<p>No MCP server is offered. A read-only static site usually doesn't need one.</p>
+<h2 id="errors">Errors</h2>
+<p>Errors under <code>/api/</code> and unsupported methods return <code>application/problem+json</code> (RFC 9457).</p>
+<dl>
+<dt id="not_found">not_found</dt><dd>Check the path; the guide list is at /api/guides.json.</dd>
+<dt id="method_not_allowed">method_not_allowed</dt><dd>Use GET or HEAD. This site is read-only.</dd>
+<dt id="internal_error">internal_error</dt><dd>Retry a read later with backoff. Quote the instance value when reporting it.</dd>
+</dl>
+<h2>Logging</h2>
+<p>The Worker logs route class, status, timing and a self-declared client family. Verification comes only from Cloudflare's own request metadata, never from client headers.</p>
+</main>
+</body>
+</html>

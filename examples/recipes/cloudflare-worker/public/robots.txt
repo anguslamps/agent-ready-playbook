@@ -1,0 +1,4 @@
+# Agent guide: https://docs.example.com/agents
+User-agent: *
+Allow: /
+Sitemap: https://docs.example.com/sitemap.xml

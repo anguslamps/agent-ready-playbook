@@ -1,0 +1,10 @@
+# Example Widgets docs
+
+> Synthetic static documentation. Every guide is also available as Markdown.
+
+## Guides
+- [Getting started with Example Widgets](https://docs.example.com/guides/getting-started.md): Install, configure and verify a synthetic widget.
+
+## Interfaces
+- [Agent guide](https://docs.example.com/agents)
+- [OpenAPI](https://docs.example.com/openapi.json)
