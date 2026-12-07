@@ -1,0 +1,12 @@
+{
+  "guides": [
+    {
+      "slug": "getting-started",
+      "title": "Getting started with Example Widgets",
+      "summary": "Install, configure and verify a synthetic widget.",
+      "updated": "2026-11-30",
+      "html": "/guides/getting-started",
+      "markdown": "/guides/getting-started.md"
+    }
+  ]
+}

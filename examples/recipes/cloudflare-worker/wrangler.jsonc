@@ -1,0 +1,20 @@
+// Unexecuted configuration: written against Cloudflare Workers static-assets and
+// Wrangler configuration docs, reviewed 2026-12-06. Not deployed by this repository.
+// https://developers.cloudflare.com/workers/static-assets/routing/worker-script/
+// https://developers.cloudflare.com/workers/wrangler/configuration/
+{
+  "name": "example-docs",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Default is assets-first: the Worker never sees requests that match a file,
+    // so it cannot negotiate Markdown or log them. true = Worker sees everything
+    // (and every request is a billed invocation).
+    "run_worker_first": true,
+    "not_found_handling": "404-page"
+  },
+  // Sends console.log output to Workers Logs.
+  "observability": { "enabled": true }
+}

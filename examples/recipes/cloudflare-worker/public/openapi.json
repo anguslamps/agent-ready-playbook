@@ -1,0 +1,14 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Example Widgets static docs (recipe fixture)", "version": "1.0.0" },
+  "servers": [{ "url": "https://docs.example.com" }],
+  "paths": {
+    "/api/guides.json": {
+      "get": {
+        "operationId": "listGuides",
+        "summary": "List public guides (a static file)",
+        "responses": { "200": { "description": "Guide summaries" } }
+      }
+    }
+  }
+}
